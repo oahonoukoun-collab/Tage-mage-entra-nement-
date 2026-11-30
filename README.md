@@ -28,7 +28,11 @@ python3 -m http.server 8000   # puis http://localhost:8000
 
 ## Publier sur GitHub Pages
 
-Settings → Pages → *Deploy from a branch* → branche `main`, dossier `/ (root)`.
+Settings → Pages → *Source : Deploy from a branch* → branche `main`, dossier `/ (root)` → *Save*.
+
+Adresse du site : **https://oahonoukoun-collab.github.io/Tage-mage-entra-nement-/**
+
+Chaque push sur `main` republie le site automatiquement (1 à 2 minutes).
 
 ## Tests
 
