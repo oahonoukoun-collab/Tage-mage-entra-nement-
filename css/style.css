@@ -23,6 +23,9 @@
   --f-combinaison: #059669;
   --f-anagramme: #db2777;
   --f-special: #ca8a04;
+  --f-cyan: #0891b2;
+  --f-lime: #4d7c0f;
+  --f-indigo: #4f46e5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,6 +46,9 @@
     --f-combinaison: #34d399;
     --f-anagramme: #f472b6;
     --f-special: #facc15;
+    --f-cyan: #22d3ee;
+    --f-lime: #a3e635;
+    --f-indigo: #a5b4fc;
   }
 }
 
@@ -183,9 +189,39 @@ h3 { font-size: 1rem; margin: 1.25rem 0 .5rem; }
 .fam-border-combinaison { border-left-color: var(--f-combinaison) !important; }
 .fam-border-anagramme { border-left-color: var(--f-anagramme) !important; }
 .fam-border-special { border-left-color: var(--f-special) !important; }
+/* Couleurs nommées utilisées par les modules Pourcentages, Vitesses, Probabilités… */
+.fam-violet, .fam-bg-violet { background: var(--f-puissance); }
+.fam-orange, .fam-bg-orange { background: var(--f-factorielle); }
+.fam-blue, .fam-bg-blue { background: var(--f-arrangement); }
+.fam-green, .fam-bg-green { background: var(--f-combinaison); }
+.fam-pink, .fam-bg-pink { background: var(--f-anagramme); }
+.fam-yellow, .fam-bg-yellow { background: var(--f-special); color: #1c1917; }
+.fam-cyan, .fam-bg-cyan { background: var(--f-cyan); }
+.fam-lime, .fam-bg-lime { background: var(--f-lime); }
+.fam-indigo, .fam-bg-indigo { background: var(--f-indigo); }
+.fam-border-violet { border-left-color: var(--f-puissance) !important; }
+.fam-border-orange { border-left-color: var(--f-factorielle) !important; }
+.fam-border-blue { border-left-color: var(--f-arrangement) !important; }
+.fam-border-green { border-left-color: var(--f-combinaison) !important; }
+.fam-border-pink { border-left-color: var(--f-anagramme) !important; }
+.fam-border-yellow { border-left-color: var(--f-special) !important; }
+.fam-border-cyan { border-left-color: var(--f-cyan) !important; }
+.fam-border-lime { border-left-color: var(--f-lime) !important; }
+.fam-border-indigo { border-left-color: var(--f-indigo) !important; }
 @media (prefers-color-scheme: dark) {
   .formula, .chip { color: #0b1120; }
 }
+
+/* Fractions empilées */
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .92em; line-height: 1.15; margin: 0 2px; }
+.frac-n { border-bottom: 1.5px solid currentColor; padding: 0 3px 1px; }
+.frac-d { padding: 1px 3px 0; }
+.frac .frac { font-size: 1em; }
+.formula-expr .frac, .question .frac { font-size: .95em; }
+.recognize { margin: 0; }
+.fast { margin: 12px 0 0; padding: 10px 12px; background: var(--bg); border-left: 4px solid var(--primary); border-radius: 10px; font-size: .93rem; }
+.module-card-mixte { margin: 4px 0 6px; border: 2px solid var(--primary); }
+.stat-empty { margin-bottom: 8px; }
 
 /* --- Méthode --- */
 .prose .card { border-left-width: 5px; }

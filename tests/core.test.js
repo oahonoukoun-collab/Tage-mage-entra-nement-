@@ -71,3 +71,42 @@ test('registre des modules : chaque module respecte le contrat', () => {
     }
   }
 });
+
+test('épreuve mixte : tous les types de tous les modules, rattachés à leur module d’origine', async () => {
+  const { MIXTE, getModule } = await import('../js/modules/index.js');
+  const { makeQuestion } = await import('../js/core/qcm.js');
+  const total = MODULES.reduce((s, m) => s + m.types.length, 0);
+  assert.equal(MIXTE.types.length, total);
+  assert.ok(MODULES.length >= 7);
+  const r = createRng(11);
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) {
+    const t = MIXTE.pick(r);
+    const q = makeQuestion(MIXTE, t, r);
+    const m = getModule(q.moduleId);
+    assert.ok(m && m.id !== 'mixte', 'la question doit appartenir à un vrai module');
+    assert.ok(m.types.some((x) => x.id === q.typeId));
+    assert.ok(MIXTE.renderCorrection(q).length > 100);
+    seen.add(q.moduleId);
+  }
+  assert.equal(seen.size, MODULES.length, 'chaque module doit sortir dans l’épreuve mixte');
+});
+
+test('fractions exactes et formats de réponse', async () => {
+  const { Frac, F } = await import('../js/core/frac.js');
+  const { formatValue, valueKey } = await import('../js/core/qcm.js');
+  assert.equal(F(6, -8).key(), '-3/4');
+  assert.ok(F(1, 3).add(F(1, 6)).eq(F(1, 2)));
+  assert.ok(F(2, 3).div(F(4, 9)).eq(F(3, 2)));
+  assert.ok(F(2, 3).pow(-2).eq(F(9, 4)));
+  assert.equal(Frac.from(0.375).key(), '3/8');
+  assert.equal(F(3, 8).toDecimal(3), 0.375);
+  assert.equal(F(1, 3).toDecimal(4), null);
+  assert.equal(formatValue(-4, { kind: 'num', unit: '%', signed: true, positive: false }), '−4 %');
+  assert.equal(formatValue(21, { kind: 'num', unit: '%', signed: true, positive: false }), '+21 %');
+  assert.equal(formatValue(135, { kind: 'duree' }), '2 h 15 min');
+  assert.equal(formatValue(545, { kind: 'heure' }), '9 h 05');
+  assert.equal(valueKey(12.499999999, { kind: 'num', decimals: 2 }), '12.5');
+  assert.equal(valueKey(F(2, 4), { kind: 'frac' }), '1/2');
+  assert.equal(valueKey(F(3, 2), { kind: 'frac', max: 1 }), null);
+});

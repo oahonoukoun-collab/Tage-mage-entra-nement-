@@ -1,8 +1,9 @@
 // Application : routeur par hash + vues. Aucune dépendance, aucun serveur.
-import { MODULES, COMING_SOON, getModule, getType } from './modules/index.js';
+import { MODULES, COMING_SOON, MIXTE, getModule, getType } from './modules/index.js';
 import { createRng } from './core/rng.js';
-import { makeQuestion, LETTERS } from './core/qcm.js';
-import { fmt, fmtTime } from './core/format.js';
+import { makeQuestion, formatValue, LETTERS } from './core/qcm.js';
+import { fmtTime } from './core/format.js';
+import { famColor } from './core/correction.js';
 import * as store from './core/storage.js';
 
 const SERIE_SIZE = 15;
@@ -77,6 +78,10 @@ function viewHome() {
       <p>Calcul &amp; raisonnement : des exercices générés à l’infini, corrigés pas à pas.</p>
     </header>
     <main class="container">
+      <a class="module-card module-card-mixte" href="#/m/${MIXTE.id}">
+        <span class="module-icon">${MIXTE.icon}</span>
+        <span><b>${MIXTE.title}</b><br><span class="muted">${MIXTE.description}</span></span>
+      </a>
       <h2>Modules</h2>
       <div class="module-list">${mods}${soon}</div>
       <a class="btn btn-secondary btn-block" href="#/stats">📊 Mes statistiques et points faibles</a>
@@ -91,17 +96,29 @@ function rateOf(t) {
   return t && t.n ? t.ok / t.n : null;
 }
 
+/** Statistiques d'un type (pour l'épreuve mixte : celles du type dans son module d'origine) */
+function statOf(mod, t, allStats = store.getStats()) {
+  const mid = t.origin?.moduleId ?? mod.id;
+  const tid = t.origin?.typeId ?? t.id;
+  return allStats[mid]?.[tid];
+}
+
 function viewModule(mod) {
-  const stats = store.getStats()[mod.id] || {};
-  const types = mod.types
-    .map((t) => {
-      const r = rateOf(stats[t.id]);
-      const badge = r === null ? '<span class="rate rate-none">—</span>' : `<span class="rate ${rateClass(r)}">${Math.round(r * 100)} %</span>`;
-      return `<a class="type-row fam-border-${t.family}" href="#/m/${mod.id}/entrainement/${t.id}">
+  const allStats = store.getStats();
+  const types =
+    mod.id === MIXTE.id
+      ? MODULES.map(
+          (m) => `<a class="type-row" href="#/m/${m.id}"><span>${m.icon} ${m.title}</span><span class="muted small">${m.types.length} types</span></a>`,
+        ).join('')
+      : mod.types
+          .map((t) => {
+            const r = rateOf(statOf(mod, t, allStats));
+            const badge = r === null ? '<span class="rate rate-none">—</span>' : `<span class="rate ${rateClass(r)}">${Math.round(r * 100)} %</span>`;
+            return `<a class="type-row fam-border-${famColor(mod.families, t.family)}" href="#/m/${mod.id}/entrainement/${t.id}">
         <span>${t.label}</span>${badge}
       </a>`;
-    })
-    .join('');
+          })
+          .join('');
   render(`
     ${topbar(`${mod.icon} ${mod.title}`)}
     <main class="container">
@@ -110,7 +127,7 @@ function viewModule(mod) {
         <a class="btn btn-secondary" href="#/m/${mod.id}/entrainement">🎯 Entraînement libre</a>
         <a class="btn btn-secondary" href="#/m/${mod.id}/methode">📘 Méthode</a>
       </div>
-      <h2>S’entraîner sur un type</h2>
+      <h2>${mod.id === MIXTE.id ? 'Travailler un module en particulier' : 'S’entraîner sur un type'}</h2>
       <div class="type-list">${types}</div>
     </main>`);
 }
@@ -133,7 +150,7 @@ function renderChoices(q, chosen, answered) {
         else cls += ' dim';
       }
       return `<button class="${cls}" data-action="answer" data-index="${i}" ${answered ? 'disabled' : ''}>
-        <span class="letter">${LETTERS[i]}</span><span class="value">${fmt(c.value)}</span>
+        <span class="letter">${LETTERS[i]}</span><span class="value">${formatValue(c.value, q.format)}</span>
       </button>`;
     })
     .join('');
@@ -141,7 +158,7 @@ function renderChoices(q, chosen, answered) {
 
 function feedbackHtml(mod, q, chosen) {
   const good = q.correctIndex;
-  const right = `${LETTERS[good]}. ${fmt(q.choices[good].value)}`;
+  const right = `${LETTERS[good]}. ${formatValue(q.choices[good].value, q.format)}`;
   let head;
   if (chosen === null) head = `<div class="feedback skip">Question passée. Bonne réponse : <b>${right}</b></div>`;
   else if (chosen === good) head = `<div class="feedback ok">✅ Bonne réponse !</div>`;
@@ -154,8 +171,9 @@ function feedbackHtml(mod, q, chosen) {
 }
 
 function typeLabel(mod, q) {
-  const t = getType(mod, q.typeId);
-  return `<span class="chip fam-${t.family}">${t.label}</span>`;
+  const m = getModule(q.moduleId);
+  const t = getType(m, q.typeId);
+  return `<span class="chip fam-${famColor(m.families, t.family)}">${mod.id === MIXTE.id ? `${m.icon} ` : ''}${t.label}</span>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +186,7 @@ function viewPractice(mod, typeId) {
   let q, start, answered, chosen;
 
   const next = () => {
-    const t = type || rng.pick(mod.types);
+    const t = type || (mod.pick ? mod.pick(rng) : rng.pick(mod.types));
     q = makeQuestion(mod, t, rng);
     start = Date.now();
     answered = false;
@@ -198,7 +216,7 @@ function viewPractice(mod, typeId) {
       const result = chosen === null ? 'skip' : chosen === q.correctIndex ? 'ok' : 'ko';
       session.n += 1;
       if (result === 'ok') session.ok += 1;
-      store.recordAnswer(mod.id, q.typeId, result, Date.now() - start);
+      store.recordAnswer(q.moduleId, q.typeId, result, Date.now() - start);
       draw();
       app.querySelector('.feedback')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (action === 'next') {
@@ -217,14 +235,25 @@ function viewPractice(mod, typeId) {
 
 /** Choisit 15 types : tous différents si possible ; pondérés vers les points faibles si demandé. */
 function pickSerieTypes(mod, focusWeak) {
-  const stats = store.getStats()[mod.id] || {};
+  const allStats = store.getStats();
   if (!focusWeak) {
+    if (mod.pick) {
+      // épreuve mixte : les modules à tour de rôle, dans un ordre aléatoire
+      const order = [];
+      while (order.length < SERIE_SIZE) order.push(...rng.shuffle(MODULES));
+      return rng.shuffle(
+        order.slice(0, SERIE_SIZE).map((m) => {
+          const t = rng.pick(m.types);
+          return mod.types.find((x) => x.origin.moduleId === m.id && x.origin.typeId === t.id);
+        }),
+      );
+    }
     const out = [];
     while (out.length < SERIE_SIZE) out.push(...rng.shuffle(mod.types));
     return out.slice(0, SERIE_SIZE);
   }
   const weight = (t) => {
-    const r = rateOf(stats[t.id]);
+    const r = rateOf(statOf(mod, t, allStats));
     return r === null ? 2 : 1 + 6 * (1 - r) ** 2;
   };
   const out = [];
@@ -313,7 +342,7 @@ function runSerie(mod, mode, focusWeak) {
     a.chosen = chosen;
     a.timeMs = Date.now() - qStart;
     const result = chosen === null ? 'skip' : chosen === q.correctIndex ? 'ok' : 'ko';
-    store.recordAnswer(mod.id, q.typeId, result, a.timeMs);
+    store.recordAnswer(q.moduleId, q.typeId, result, a.timeMs);
     if (mode === 'each') {
       showing = true;
       draw();
@@ -436,7 +465,7 @@ function viewStats() {
       .map(({ t, d }) => {
         const r = rateOf(d);
         const recent = d.recent?.length ? d.recent.reduce((x, y) => x + y, 0) / d.recent.length : r;
-        return `<a class="stat-row fam-border-${t.family}" href="#/m/${mod.id}/entrainement/${t.id}">
+        return `<a class="stat-row fam-border-${famColor(mod.families, t.family)}" href="#/m/${mod.id}/entrainement/${t.id}">
           <div class="stat-head"><span>${t.label}</span><span class="rate ${rateClass(r)}">${Math.round(r * 100)} %</span></div>
           <div class="bar"><div class="${rateClass(r)}" style="width:${Math.max(3, r * 100)}%"></div></div>
           <div class="muted small">${d.ok}/${d.n} juste${d.ok > 1 ? 's' : ''} · ${fmtTime(d.timeMs / d.n)} en moyenne · 10 dernières : ${Math.round(recent * 100)} %</div>
@@ -457,6 +486,9 @@ function viewStats() {
           .map((x) => `<li><span>${new Date(x.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><b>${x.score}/60</b><span class="muted small">${x.ok}✓ ${x.ko}✗ ${x.skip}–</span></li>`)
           .join('')}</ul>`
       : '<p class="muted">Aucune série terminée.</p>';
+    if (!total && !modSeries.length) {
+      return `<a class="type-row stat-empty" href="#/m/${mod.id}"><span>${mod.icon} ${mod.title}</span><span class="muted small">pas encore commencé</span></a>`;
+    }
     return `
       <section>
         <h2>${mod.icon} ${mod.title}</h2>
@@ -469,14 +501,29 @@ function viewStats() {
         <div class="card">${weakHtml}</div>
         <h3>Par type (du plus faible au plus fort)</h3>
         ${table || '<p class="muted">Pas encore de données.</p>'}
-        ${untried.length ? `<h3>Pas encore travaillés</h3><div class="type-list">${untried.map(({ t }) => `<a class="type-row fam-border-${t.family}" href="#/m/${mod.id}/entrainement/${t.id}"><span>${t.label}</span><span class="rate rate-none">—</span></a>`).join('')}</div>` : ''}
+        ${untried.length ? `<h3>Pas encore travaillés</h3><div class="type-list">${untried.map(({ t }) => `<a class="type-row fam-border-${famColor(mod.families, t.family)}" href="#/m/${mod.id}/entrainement/${t.id}"><span>${t.label}</span><span class="rate rate-none">—</span></a>`).join('')}</div>` : ''}
         <h3>Dernières séries</h3>
         ${seriesHtml}
       </section>`;
   }).join('');
+  const mixSeries = series.filter((x) => x.moduleId === MIXTE.id).slice(-8).reverse();
+  const mixHtml = mixSeries.length
+    ? `<section>
+        <h2>${MIXTE.icon} ${MIXTE.title}</h2>
+        <div class="kpis">
+          <div class="kpi"><b>${mixSeries.length}</b><span>séries récentes</span></div>
+          <div class="kpi"><b>${Math.max(...mixSeries.map((x) => x.score))}</b><span>meilleure série</span></div>
+          <div class="kpi"><b>${Math.round(mixSeries.reduce((t, x) => t + x.score, 0) / mixSeries.length)}</b><span>score moyen</span></div>
+        </div>
+        <ul class="series-list">${mixSeries
+          .map((x) => `<li><span>${new Date(x.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><b>${x.score}/60</b><span class="muted small">${x.ok}✓ ${x.ko}✗ ${x.skip}–</span></li>`)
+          .join('')}</ul>
+      </section>`
+    : '';
   render(`
     ${topbar('Statistiques')}
     <main class="container">
+      ${mixHtml}
       ${blocks}
       <button class="btn btn-ghost btn-block danger" data-action="reset">Réinitialiser mes statistiques</button>
     </main>`);
